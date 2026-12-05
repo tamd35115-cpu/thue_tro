@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import RoomCard from '../components/RoomCard.jsx'
 import Sidebar from '../components/Sidebar.jsx'
+import Pagination from '../components/Pagination.jsx'
 import { normalizeRoom, unwrapList, unwrapPagination } from '../services/api.js'
 
 const initialFilters = { q: '', tinh: '', xa: '', minPrice: '', maxPrice: '', minArea: '', maxArea: '' }
@@ -61,9 +62,9 @@ export default function HomePage({ api, user, navigate, notify, onRequireLogin }
   useEffect(() => {
     if (!user) { setFavoriteIds([]); return undefined }
     let alive = true
-    api.get('/favorites').then((result) => {
+    api.get('/favorites/ids').then((result) => {
       if (!alive) return
-      const ids = unwrapList(result).map((item) => Number(item.room_id ?? item.id)).filter(Number.isFinite)
+      const ids = unwrapList(result).map((item) => Number(typeof item === 'object' && item !== null ? (item.room_id ?? item.id) : item)).filter(Number.isFinite)
       setFavoriteIds(ids)
     }).catch(() => { if (alive) setFavoriteIds([]) })
     return () => { alive = false }
@@ -161,7 +162,7 @@ export default function HomePage({ api, user, navigate, notify, onRequireLogin }
             <>
               <div className="result-count">Tìm thấy <b>{pagination?.total ?? rooms.length}</b> phòng trọ phù hợp</div>
               <div className="room-list">{rooms.map((room) => <RoomCard key={room.id} room={room} onSelect={(id) => navigate(`/rooms/${id}`)} onFavorite={toggleFavorite} isFavorite={Boolean(user && favoriteIds.includes(Number(room.id)))} />)}</div>
-              {Number(pagination?.totalPages || 1) > 1 && <div className="pagination"><button disabled={page <= 1} onClick={() => changePage(page - 1)}>← Trước</button><span>Trang <b>{page}</b> / {pagination.totalPages}</span><button disabled={page >= pagination.totalPages} onClick={() => changePage(page + 1)}>Sau →</button></div>}
+              <Pagination pagination={pagination} onPageChange={changePage} />
             </>
           ) : !error ? <div className="empty-results"><span>⌂</span><h3>Chưa có phòng phù hợp</h3><p>Hãy thử thay đổi khu vực hoặc mức giá để tìm thêm lựa chọn.</p><button onClick={() => { setDraft(initialFilters); setFilters(initialFilters); setPage(1); setLoading(true); setError(''); void load(initialFilters, 1, 'newest') }}>Xóa bộ lọc</button></div> : null}
         </div>

@@ -2,11 +2,17 @@ import { reviewModel } from "../models/reviewModel.js";
 import { roomModel } from "../models/roomModel.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { success } from "../utils/response.js";
+import { getPagination, paginationMeta } from "../utils/pagination.js";
 import AppError from "../utils/AppError.js";
 
-export const list = asyncHandler(async (req, res) =>
-  success(res, await reviewModel.listByRoom(req.params.roomId)),
-);
+export const list = asyncHandler(async (req, res) => {
+  const { page, limit, offset } = getPagination(req.query);
+  const result = await reviewModel.listByRoom(req.params.roomId, limit, offset);
+  success(res, {
+    data: result.rows,
+    pagination: paginationMeta(page, limit, result.total),
+  });
+});
 export const create = asyncHandler(async (req, res) => {
   const [room] = await roomModel.getById(req.params.roomId);
   if (!room || room.status !== "approved")

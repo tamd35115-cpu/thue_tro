@@ -1,25 +1,33 @@
-import { useEffect, useState } from 'react'
-import { normalizeRoom, unwrapData, unwrapList } from '../services/api.js'
+import { useCallback, useEffect, useState } from 'react'
+import { normalizeRoom, unwrapData } from '../services/api.js'
 import { dateText, fullMoney } from '../utils/format.js'
+import Pagination from '../components/Pagination.jsx'
+import useServerPagination from '../hooks/useServerPagination.js'
 
 export default function RoomDetailPage({ roomId, api, user, navigate, notify, onRequireLogin }) {
   const [room, setRoom] = useState(null)
-  const [reviews, setReviews] = useState([])
   const [selectedImage, setSelectedImage] = useState(0)
   const [reviewForm, setReviewForm] = useState({ rating: 5, comment: '' })
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const fetchReviews = useCallback(
+    ({ page, limit }) => api.get(`/rooms/${roomId}/reviews?page=${page}&limit=${limit}`),
+    [api, roomId],
+  )
+  const reviewsPage = useServerPagination({ fetchPage: fetchReviews, limit: 5 })
+  const reviews = reviewsPage.items
+
+  useEffect(() => {
+    reviewsPage.resetPage()
+  }, [roomId, reviewsPage.resetPage])
 
   useEffect(() => {
     let alive = true
-    Promise.all([
-      api.get(`/rooms/${roomId}`),
-      api.get(`/rooms/${roomId}/reviews`).catch(() => ({ data: [] })),
-    ]).then(([roomResult, reviewResult]) => {
-      if (!alive) return
-      setRoom(normalizeRoom(unwrapData(roomResult)))
-      setReviews(unwrapList(reviewResult))
-    }).catch((requestError) => { if (alive) setError(requestError.message) })
+    api.get(`/rooms/${roomId}`)
+      .then((roomResult) => {
+        if (alive) setRoom(normalizeRoom(unwrapData(roomResult)))
+      })
+      .catch((requestError) => { if (alive) setError(requestError.message) })
     return () => { alive = false }
   }, [roomId]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -48,8 +56,8 @@ export default function RoomDetailPage({ roomId, api, user, navigate, notify, on
       await api.post(`/rooms/${roomId}/reviews`, {
         rating: Number(reviewForm.rating), comment: reviewForm.comment.trim() || null,
       })
-      const result = await api.get(`/rooms/${roomId}/reviews`)
-      setReviews(unwrapList(result))
+      reviewsPage.resetPage()
+      reviewsPage.refresh()
       setReviewForm({ rating: 5, comment: '' })
       notify('Đã gửi đánh giá.', 'success')
     } catch (requestError) { notify(requestError.message, 'error') }
@@ -97,8 +105,9 @@ export default function RoomDetailPage({ roomId, api, user, navigate, notify, on
             {images.length > 1 && <div className="detail-thumbnails">{images.map((image, index) => <button key={`${image}-${index}`} className={selectedImage === index ? 'selected' : ''} onClick={() => setSelectedImage(index)}><img src={image} alt={`Ảnh phòng ${index + 1}`} /></button>)}</div>}
           </section>
           <section className="detail-panel"><h2>Thông tin chi tiết</h2><div className="detail-facts"><div><small>MỨC GIÁ</small><b>{fullMoney(room.price)} / tháng</b></div><div><small>DIỆN TÍCH</small><b>{room.area} m²</b></div><div><small>KHU VỰC</small><b>{room.commune_name || 'Đang cập nhật'}</b></div><div><small>NGÀY ĐĂNG</small><b>{dateText(room.created_at)}</b></div></div><h3>Mô tả phòng</h3><p className="detail-description">{room.description || 'Chủ trọ chưa cập nhật mô tả chi tiết.'}</p><p className="detail-address"><b>Địa chỉ:</b> {room.address_detail}, {room.commune_name}, {room.province_name}</p></section>
-          <section className="detail-panel"><div className="panel-title-row"><h2>Đánh giá từ người thuê</h2><span className="review-average">★ {room.rating || '—'} <small>({room.review_count || reviews.length} đánh giá)</small></span></div>
-            {reviews.length ? <div className="review-list">{reviews.map((review) => <article className="review-item" key={review.id}><span className="review-avatar">{(review.full_name || review.hoTen || 'U').slice(0, 1)}</span><div><b>{review.full_name || review.hoTen || 'Người dùng'}</b><span className="review-stars">{'★'.repeat(Math.round(review.rating ?? review.soSao ?? 5))}</span><p>{review.comment || review.binhLuan || 'Không có nội dung.'}</p></div></article>)}</div> : <p className="muted">Chưa có đánh giá cho phòng này.</p>}
+          <section className="detail-panel"><div className="panel-title-row"><h2>Đánh giá từ người thuê</h2><span className="review-average">★ {room.rating || '—'} <small>({reviewsPage.pagination?.total ?? room.review_count ?? reviews.length} đánh giá)</small></span></div>
+            {reviewsPage.loading ? <p className="muted">Đang tải đánh giá...</p> : reviewsPage.error ? <p className="inline-error">{reviewsPage.error}</p> : reviews.length ? <div className="review-list">{reviews.map((review) => <article className="review-item" key={review.id}><span className="review-avatar">{(review.full_name || review.hoTen || 'U').slice(0, 1)}</span><div><b>{review.full_name || review.hoTen || 'Người dùng'}</b><span className="review-stars">{'★'.repeat(Math.round(review.rating ?? review.soSao ?? 5))}</span><p>{review.comment || review.binhLuan || 'Không có nội dung.'}</p></div></article>)}</div> : <p className="muted">Chưa có đánh giá cho phòng này.</p>}
+            <Pagination pagination={reviewsPage.pagination} onPageChange={reviewsPage.changePage} />
             {user && String(room.user_id) !== String(user.id) && <form className="review-form" onSubmit={addReview}><h3>Chia sẻ đánh giá của bạn</h3><label>Số sao<select value={reviewForm.rating} onChange={(event) => setReviewForm((old) => ({ ...old, rating: Number(event.target.value) }))}><option value="5">5 sao - Rất tốt</option><option value="4">4 sao - Tốt</option><option value="3">3 sao - Bình thường</option><option value="2">2 sao - Chưa tốt</option><option value="1">1 sao - Không hài lòng</option></select></label><label>Nhận xét<textarea rows="3" maxLength="2000" value={reviewForm.comment} onChange={(event) => setReviewForm((old) => ({ ...old, comment: event.target.value }))} placeholder="Chia sẻ trải nghiệm của bạn..." /></label><button className="secondary-submit" disabled={busy === 'review'}>{busy === 'review' ? 'Đang gửi...' : 'Gửi đánh giá'}</button></form>}
           </section>
           <section className="detail-panel room-map-panel">

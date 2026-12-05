@@ -144,13 +144,19 @@ export const invoiceModel = {
     };
   },
 
-  listForUser(userId) {
-    return query(
+  async listForUser(userId, limit, offset) {
+    const rows = await query(
       `${invoiceSelect}
-       WHERE i.tenant_id = ? OR i.owner_id = ?
-       ORDER BY i.created_at DESC, i.id DESC`,
+       WHERE (i.tenant_id = ? OR i.owner_id = ?)
+       ORDER BY i.created_at DESC, i.id DESC LIMIT ? OFFSET ?`,
+      [userId, userId, limit, offset],
+    );
+    const [count] = await query(
+      `SELECT COUNT(*) AS total FROM invoices i
+       WHERE (i.tenant_id = ? OR i.owner_id = ?)`,
       [userId, userId],
     );
+    return { rows, total: Number(count.total) };
   },
 
   async createVnpayAttempt({ invoiceId, tenantId, orderCode, amount, paymentUrl, paymentMethod }) {

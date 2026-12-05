@@ -11,7 +11,7 @@ export const detail = asyncHandler(async (req, res) =>
   success(res, await roomService.detail(req.params.id, req.user || null)),
 );
 export const mine = asyncHandler(async (req, res) =>
-  success(res, await roomService.mine(req.user.id)),
+  success(res, await roomService.mine(req.user.id, req.query)),
 );
 export const mineDetail = asyncHandler(async (req, res) =>
   success(res, await roomService.mineDetail(req.params.id, req.user.id)),

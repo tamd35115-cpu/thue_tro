@@ -1,12 +1,19 @@
 import { query, execute } from "../utils/sql.js";
 
 export const reviewModel = {
-  listByRoom(roomId) {
-    return query(
+  async listByRoom(roomId, limit, offset) {
+    const rows = await query(
       `SELECT rr.*, u.full_name, u.avatar_url FROM room_reviews rr
-       JOIN users u ON u.id = rr.user_id WHERE rr.room_id = ? ORDER BY rr.created_at DESC`,
+       JOIN users u ON u.id = rr.user_id
+       WHERE rr.room_id = ?
+       ORDER BY rr.created_at DESC, rr.id DESC LIMIT ? OFFSET ?`,
+      [roomId, limit, offset],
+    );
+    const [count] = await query(
+      "SELECT COUNT(*) AS total FROM room_reviews WHERE room_id = ?",
       [roomId],
     );
+    return { rows, total: Number(count.total) };
   },
   findById(id) {
     return query("SELECT * FROM room_reviews WHERE id = ? LIMIT 1", [id]);

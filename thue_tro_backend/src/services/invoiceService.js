@@ -1,6 +1,7 @@
 import { invoiceModel } from "../models/invoiceModel.js";
 import { createNotification } from "./notificationService.js";
 import AppError from "../utils/AppError.js";
+import { getPagination, paginationMeta } from "../utils/pagination.js";
 
 export const invoiceService = {
   async create(roomId, user) {
@@ -39,8 +40,13 @@ export const invoiceService = {
     return invoice;
   },
 
-  listMine(userId) {
-    return invoiceModel.listForUser(userId);
+  async listMine(userId, queryParams = {}) {
+    const { page, limit, offset } = getPagination(queryParams);
+    const result = await invoiceModel.listForUser(userId, limit, offset);
+    return {
+      data: result.rows,
+      pagination: paginationMeta(page, limit, result.total),
+    };
   },
 
   async cancel(id, user) {

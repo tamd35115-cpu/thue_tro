@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
-import { normalizeRoom, unwrapData, unwrapList } from '../services/api.js'
+import { useCallback, useEffect, useState } from 'react'
+import { normalizeRoom, unwrapData } from '../services/api.js'
 import { dateText, money } from '../utils/format.js'
+import Pagination from '../components/Pagination.jsx'
+import useServerPagination from '../hooks/useServerPagination.js'
 
 const TABS = [
   ['rooms', 'Tin đăng của tôi'],
@@ -11,11 +13,34 @@ const TABS = [
 ]
 
 export default function AccountPage({ user, api, navigate, notify, onUserUpdated, onLogout }) {
+  const fetchRooms = useCallback(
+    ({ page, limit }) => api.get(`/rooms/mine?page=${page}&limit=${limit}`),
+    [api, user?.id],
+  )
+  const fetchFavorites = useCallback(
+    ({ page, limit }) => api.get(`/favorites?page=${page}&limit=${limit}`),
+    [api, user?.id],
+  )
+  const fetchInvoices = useCallback(
+    ({ page, limit }) => api.get(`/invoices/mine?page=${page}&limit=${limit}`),
+    [api, user?.id],
+  )
+  const fetchNotifications = useCallback(
+    ({ page, limit }) => api.get(`/notifications?page=${page}&limit=${limit}`),
+    [api, user?.id],
+  )
+
+  const roomsPage = useServerPagination({ fetchPage: fetchRooms, limit: 10 })
+  const favoritesPage = useServerPagination({ fetchPage: fetchFavorites, limit: 8 })
+  const invoicesPage = useServerPagination({ fetchPage: fetchInvoices, limit: 10 })
+  const notificationsPage = useServerPagination({ fetchPage: fetchNotifications, limit: 10 })
+
+  const rooms = roomsPage.items.map(normalizeRoom)
+  const favorites = favoritesPage.items.map((item) => normalizeRoom(item.room ?? item))
+  const invoices = invoicesPage.items
+  const notifications = notificationsPage.items
+
   const [active, setActive] = useState('rooms')
-  const [rooms, setRooms] = useState([])
-  const [favorites, setFavorites] = useState([])
-  const [invoices, setInvoices] = useState([])
-  const [notifications, setNotifications] = useState([])
   const [unreadCount, setUnreadCount] = useState(0)
 
   const [profile, setProfile] = useState({
@@ -28,57 +53,39 @@ export default function AccountPage({ user, api, navigate, notify, onUserUpdated
     new_password: '',
   })
 
-  const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState(null)
-  const [error, setError] = useState('')
-
-  const loadAll = async () => {
-    setLoading(true)
-    setError('')
-    const results = await Promise.allSettled([
-      api.get('/rooms/mine'),
-      api.get('/favorites'),
-      api.get('/invoices/mine'),
-      api.get('/notifications?limit=30'),
-    ])
-
-    if (results[0].status === 'fulfilled') {
-      setRooms(unwrapList(results[0].value).map(normalizeRoom))
-    }
-    if (results[1].status === 'fulfilled') {
-      setFavorites(unwrapList(results[1].value).map((item) => normalizeRoom(item.room ?? item)))
-    }
-    if (results[2].status === 'fulfilled') {
-      setInvoices(unwrapList(results[2].value))
-    }
-    if (results[3].status === 'fulfilled') {
-      const notificationData = unwrapData(results[3].value) || {}
-      setNotifications(unwrapList(results[3].value))
-      setUnreadCount(Number(notificationData.unread_count || 0))
-    }
-
-    const failure = results.find((item) => item.status === 'rejected')
-    if (failure) {
-      setError(failure.reason?.message || 'Một số dữ liệu chưa tải được.')
-    }
-    setLoading(false)
-  }
 
   useEffect(() => {
-    void Promise.resolve().then(() => loadAll())
-  }, [user?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+    setUnreadCount(Number(notificationsPage.data?.unread_count || 0))
+  }, [notificationsPage.data])
+
+  const loadAll = () => {
+    roomsPage.refresh()
+    favoritesPage.refresh()
+    invoicesPage.refresh()
+    notificationsPage.refresh()
+  }
+
+  const loading = active === 'rooms' ? roomsPage.loading
+    : active === 'invoices' ? invoicesPage.loading
+    : active === 'notifications' ? notificationsPage.loading
+    : active === 'favorites' ? favoritesPage.loading
+    : false
+  const error = active === 'rooms' ? roomsPage.error
+    : active === 'invoices' ? invoicesPage.error
+    : active === 'notifications' ? notificationsPage.error
+    : active === 'favorites' ? favoritesPage.error
+    : ''
 
 
   const markNotificationRead = async (notification) => {
     if (notification.read_at) return
     try {
       await api.patch(`/notifications/${notification.id}/read`, {})
-      setNotifications((old) =>
-        old.map((item) =>
-          item.id === notification.id
-            ? { ...item, read_at: new Date().toISOString() }
-            : item
-        )
+      notificationsPage.setItems((old) =>
+        old.map((item) => item.id === notification.id
+          ? { ...item, read_at: new Date().toISOString() }
+          : item)
       )
       setUnreadCount((old) => Math.max(0, old - 1))
     } catch (requestError) {
@@ -89,12 +96,10 @@ export default function AccountPage({ user, api, navigate, notify, onUserUpdated
   const markAllNotificationsRead = async () => {
     try {
       await api.patch('/notifications/read-all', {})
-      setNotifications((old) =>
-        old.map((item) => ({
-          ...item,
-          read_at: item.read_at || new Date().toISOString(),
-        }))
-      )
+      notificationsPage.setItems((old) => old.map((item) => ({
+        ...item,
+        read_at: item.read_at || new Date().toISOString(),
+      })))
       setUnreadCount(0)
       notify('Đã đánh dấu tất cả thông báo là đã đọc.', 'success')
     } catch (requestError) {
@@ -135,7 +140,7 @@ export default function AccountPage({ user, api, navigate, notify, onUserUpdated
     if (!window.confirm('Bạn muốn xóa tin đăng này?')) return
     try {
       await api.delete(`/rooms/${room.id}`)
-      setRooms((old) => old.filter((item) => item.id !== room.id))
+      roomsPage.refresh()
       notify('Đã xóa tin đăng.', 'success')
     } catch (requestError) {
       notify(requestError.message, 'error')
@@ -222,7 +227,7 @@ export default function AccountPage({ user, api, navigate, notify, onUserUpdated
                       <h2>Tin đăng của tôi</h2>
                       <p>Theo dõi trạng thái các phòng bạn đang cho thuê.</p>
                     </div>
-                    <span className="count-pill">{rooms.length} tin</span>
+                    <span className="count-pill">{roomsPage.pagination?.total ?? rooms.length} tin</span>
                   </div>
 
                   {rooms.length ? (
@@ -265,6 +270,7 @@ export default function AccountPage({ user, api, navigate, notify, onUserUpdated
                       </button>
                     </div>
                   )}
+                  <Pagination pagination={roomsPage.pagination} onPageChange={roomsPage.changePage} />
                 </div>
               )}
 
@@ -276,7 +282,7 @@ export default function AccountPage({ user, api, navigate, notify, onUserUpdated
                       <h2>Đặt cọc & hóa đơn</h2>
                       <p>Theo dõi các hóa đơn đặt cọc bạn đã tạo hoặc nhận được.</p>
                     </div>
-                    <span className="count-pill">{invoices.length} hóa đơn</span>
+                    <span className="count-pill">{invoicesPage.pagination?.total ?? invoices.length} hóa đơn</span>
                   </div>
                   {invoices.length ? (
                     <div className="invoice-list">
@@ -317,6 +323,7 @@ export default function AccountPage({ user, api, navigate, notify, onUserUpdated
                       <button className="secondary-submit" onClick={() => navigate('/')}>Tìm phòng trọ</button>
                     </div>
                   )}
+                  <Pagination pagination={invoicesPage.pagination} onPageChange={invoicesPage.changePage} />
                 </div>
               )}
 
@@ -381,6 +388,7 @@ export default function AccountPage({ user, api, navigate, notify, onUserUpdated
                       <p>Thông báo về hóa đơn đặt cọc và tin đăng sẽ hiển thị tại đây.</p>
                     </div>
                   )}
+                  <Pagination pagination={notificationsPage.pagination} onPageChange={notificationsPage.changePage} />
                 </div>
               )}
 
@@ -392,7 +400,7 @@ export default function AccountPage({ user, api, navigate, notify, onUserUpdated
                       <h2>Tin đã lưu</h2>
                       <p>Danh sách phòng trọ bạn muốn xem lại.</p>
                     </div>
-                    <span className="count-pill">{favorites.length} tin</span>
+                    <span className="count-pill">{favoritesPage.pagination?.total ?? favorites.length} tin</span>
                   </div>
 
                   {favorites.length ? (
@@ -417,6 +425,7 @@ export default function AccountPage({ user, api, navigate, notify, onUserUpdated
                       </button>
                     </div>
                   )}
+                  <Pagination pagination={favoritesPage.pagination} onPageChange={favoritesPage.changePage} />
                 </div>
               )}
 

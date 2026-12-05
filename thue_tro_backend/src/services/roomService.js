@@ -90,17 +90,22 @@ export const roomService = {
       images,
     };
   },
-  async mine(userId) {
-    const rooms = await roomModel.listMine(userId);
+  async mine(userId, queryParams = {}) {
+    const { page, limit, offset } = getPagination(queryParams);
+    const result = await roomModel.listMine(userId, limit, offset);
     const images = await roomModel.getImagesByRoomIds(
-      rooms.map((room) => room.id),
+      result.rows.map((room) => room.id),
     );
-    return rooms.map((room) => ({
+    const data = result.rows.map((room) => ({
       ...room,
       images: images.filter(
         (image) => String(image.room_id) === String(room.id),
       ),
     }));
+    return {
+      data,
+      pagination: paginationMeta(page, limit, result.total),
+    };
   },
   async mineDetail(roomId, userId) {
     const room = await requireOwner(roomId, userId);

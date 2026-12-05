@@ -12,7 +12,7 @@ export const create = asyncHandler(async (req, res) =>
 );
 
 export const mine = asyncHandler(async (req, res) =>
-  success(res, await invoiceService.listMine(req.user.id)),
+  success(res, await invoiceService.listMine(req.user.id, req.query)),
 );
 
 export const detail = asyncHandler(async (req, res) =>

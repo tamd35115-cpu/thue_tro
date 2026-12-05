@@ -1,14 +1,29 @@
 import { query, execute } from "../utils/sql.js";
 
+const favoriteWhere = `
+  FROM favorites f
+  JOIN rooms r ON r.id = f.room_id
+  JOIN users owner ON owner.id = r.user_id
+  WHERE f.user_id = ? AND r.status = 'approved' AND r.deleted_at IS NULL
+    AND owner.deleted_at IS NULL AND owner.account_status = 'active'
+`;
+
 export const favoriteModel = {
-  list(userId) {
+  async list(userId, limit, offset) {
+    const rows = await query(
+      `SELECT r.*, f.created_at AS favorited_at ${favoriteWhere}
+       ORDER BY f.created_at DESC, f.room_id DESC LIMIT ? OFFSET ?`,
+      [userId, limit, offset],
+    );
+    const [count] = await query(
+      `SELECT COUNT(*) AS total ${favoriteWhere}`,
+      [userId],
+    );
+    return { rows, total: Number(count.total) };
+  },
+  listIds(userId) {
     return query(
-      `SELECT r.*, f.created_at AS favorited_at FROM favorites f
-       JOIN rooms r ON r.id = f.room_id
-       JOIN users owner ON owner.id = r.user_id
-       WHERE f.user_id = ? AND r.status = 'approved' AND r.deleted_at IS NULL
-       AND owner.deleted_at IS NULL AND owner.account_status = 'active'
-       ORDER BY f.created_at DESC`,
+      "SELECT room_id FROM favorites WHERE user_id = ?",
       [userId],
     );
   },

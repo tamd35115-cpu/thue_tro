@@ -86,11 +86,18 @@ export const roomModel = {
       [id],
     );
   },
-  listMine(userId) {
-    return query(
-      "SELECT * FROM rooms WHERE user_id = ? AND deleted_at IS NULL ORDER BY created_at DESC",
+  async listMine(userId, limit, offset) {
+    const rows = await query(
+      `SELECT * FROM rooms
+       WHERE user_id = ? AND deleted_at IS NULL
+       ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
+      [userId, limit, offset],
+    );
+    const [count] = await query(
+      "SELECT COUNT(*) AS total FROM rooms WHERE user_id = ? AND deleted_at IS NULL",
       [userId],
     );
+    return { rows, total: Number(count.total) };
   },
   create(userId, data) {
     return execute(
