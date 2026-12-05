@@ -273,7 +273,6 @@ export default function DepositPaymentPage({ invoiceId, api, user, navigate, not
                 <div className="payment-return-notice payment-return-notice--failed" role="status">
                   <b>Thanh toán thất bại</b>
                   <span>{transactionResultMessage || 'Giao dịch không được VNPay xác nhận thành công.'}</span>
-                  {resultCode && <small>Mã phản hồi VNPay: {resultCode}{resultTransactionStatus ? ` · Trạng thái: ${resultTransactionStatus}` : ''}</small>}
                   Hóa đơn vẫn đang chờ thanh toán; bạn có thể thử lại khi hóa đơn còn hạn.
                 </div>
               )}
@@ -281,7 +280,6 @@ export default function DepositPaymentPage({ invoiceId, api, user, navigate, not
                 <div className="payment-return-notice payment-return-notice--failed" role="status">
                   <b>Giao dịch đã bị hủy</b>
                   <span>{transactionResultMessage || 'Bạn đã hủy giao dịch tại VNPay.'}</span>
-                  {resultCode && <small>Mã phản hồi VNPay: {resultCode}</small>}
                   Hóa đơn vẫn đang chờ thanh toán và có thể thử lại khi còn hạn.
                 </div>
               )}
@@ -294,13 +292,8 @@ export default function DepositPaymentPage({ invoiceId, api, user, navigate, not
                     <span className="payment-method-icon">V</span>
                     <span className="payment-method-copy"><b>VNPAY · Ngân hàng</b><small>Thanh toán bằng thẻ ATM hoặc tài khoản ngân hàng nội địa.</small></span>
                   </label>
-                  <label className={`payment-method-option ${paymentMethod === 'qr' ? 'selected' : ''}`}>
-                    <input type="radio" name="paymentMethod" value="qr" checked={paymentMethod === 'qr'} onChange={() => setPaymentMethod('qr')} />
-                    <span className="payment-method-icon payment-method-qr">QR</span>
-                    <span className="payment-method-copy"><b>QR Pay · Quét mã VNPAY-QR</b><small>Mở ứng dụng ngân hàng hỗ trợ quét mã để hoàn tất thanh toán.</small></span>
-                  </label>
+
                   {paymentError && <small className="payment-error-text">{paymentError}</small>}
-                  <small>Giao dịch được xử lý qua VNPAY Sandbox/Production theo cấu hình Backend. Trọ An chỉ xác nhận đã thanh toán sau khi kiểm tra chữ ký IPN từ VNPAY.</small>
                   <button className="payment-start-button" type="button" onClick={startPayment} disabled={busy || awaitingGatewayResult}>
                     {busy ? 'Đang kết nối VNPay...' : awaitingGatewayResult ? 'Đang chờ kết quả giao dịch...' : paymentMethod === 'qr' ? 'Tiếp tục thanh toán QR Pay' : 'Tiếp tục đến VNPay'}
                   </button>
@@ -326,7 +319,6 @@ export default function DepositPaymentPage({ invoiceId, api, user, navigate, not
                 <div className="payment-return-notice payment-return-notice--failed" role="status">
                   <b>{latestTransaction.status === 'cancelled' ? 'Kết quả giao dịch: Đã hủy' : 'Kết quả giao dịch: Thất bại'}</b>
                   <span>{transactionResultMessage}</span>
-                  {resultCode && <small>Mã phản hồi VNPay: {resultCode}{resultTransactionStatus ? ` · Trạng thái: ${resultTransactionStatus}` : ''}</small>}
                 </div>
               )}
               {latestTransaction?.status === 'pending' && verificationMessage && (
