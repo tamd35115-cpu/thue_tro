@@ -3,7 +3,7 @@ import { query, execute } from "../utils/sql.js";
 export const reviewModel = {
   async listByRoom(roomId, limit, offset) {
     const rows = await query(
-      `SELECT rr.*, u.full_name, u.avatar_url FROM room_reviews rr
+      `SELECT rr.*, u.full_name FROM room_reviews rr
        JOIN users u ON u.id = rr.user_id
        WHERE rr.room_id = ?
        ORDER BY rr.created_at DESC, rr.id DESC LIMIT ? OFFSET ?`,
