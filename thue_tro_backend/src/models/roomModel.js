@@ -1,5 +1,3 @@
-//roomModel
-
 import { query, execute } from "../utils/sql.js";
 
 export const roomModel = {
@@ -63,14 +61,20 @@ export const roomModel = {
     const whereSql = where.join(" AND ");
 
     const rows = await query(
-      `SELECT r.*, u.full_name AS owner_name,
-              reserved_invoice.status AS reservation_payment_status,
-              (SELECT ROUND(AVG(rv.rating), 1)
-               FROM room_reviews rv
-               WHERE rv.room_id = r.id) AS rating,
-              (SELECT COUNT(*)
-               FROM room_reviews rv
-               WHERE rv.room_id = r.id) AS review_count
+      `SELECT
+        r.*,
+        u.full_name AS owner_name,
+        reserved_invoice.status AS reservation_payment_status,
+        (
+          SELECT ROUND(AVG(rv.rating), 1)
+          FROM room_reviews rv
+          WHERE rv.room_id = r.id
+        ) AS rating,
+        (
+          SELECT COUNT(*)
+          FROM room_reviews rv
+          WHERE rv.room_id = r.id
+        ) AS review_count
        FROM rooms r
        JOIN users u ON u.id = r.user_id
        LEFT JOIN invoices reserved_invoice
@@ -129,7 +133,9 @@ export const roomModel = {
     );
 
     const [count] = await query(
-      "SELECT COUNT(*) AS total FROM rooms WHERE user_id = ? AND deleted_at IS NULL",
+      `SELECT COUNT(*) AS total
+       FROM rooms
+       WHERE user_id = ? AND deleted_at IS NULL`,
       [userId],
     );
 
@@ -190,27 +196,97 @@ export const roomModel = {
     );
   },
 
-  async listAdmin(status, limit, offset) {
-    const params = [];
-    let where = "r.deleted_at IS NULL";
+  getAdminById(id) {
+    return query(
+      `SELECT
+        r.*,
+        u.full_name AS owner_name,
+        u.phone AS owner_phone,
+        u.email AS owner_email,
+        u.account_status AS owner_account_status
+       FROM rooms r
+       LEFT JOIN users u ON u.id = r.user_id
+       WHERE r.id = ? AND r.deleted_at IS NULL
+       LIMIT 1`,
+      [id],
+    );
+  },
 
-    if (status) {
-      where += " AND r.status = ?";
-      params.push(status);
+  async listAdmin(filters = {}, limit, offset) {
+    const where = ["r.deleted_at IS NULL"];
+    const params = [];
+
+    if (
+      ["pending", "approved", "rejected", "hidden"].includes(filters.status)
+    ) {
+      where.push("r.status = ?");
+      params.push(filters.status);
     }
 
+    if (["available", "reserved", "rented"].includes(filters.booking_status)) {
+      where.push("r.booking_status = ?");
+      params.push(filters.booking_status);
+    }
+
+    if (filters.province?.trim()) {
+      where.push("r.province_name LIKE ?");
+      params.push(`%${filters.province.trim()}%`);
+    }
+
+    if (filters.keyword?.trim()) {
+      const keyword = `%${filters.keyword.trim()}%`;
+
+      where.push(`(
+        r.title LIKE ?
+        OR r.address_detail LIKE ?
+        OR r.commune_name LIKE ?
+        OR r.province_name LIKE ?
+        OR u.full_name LIKE ?
+        OR u.phone LIKE ?
+      )`);
+
+      params.push(keyword, keyword, keyword, keyword, keyword, keyword);
+    }
+
+    if (filters.from && /^\d{4}-\d{2}-\d{2}$/.test(filters.from)) {
+      where.push("DATE(r.created_at) >= ?");
+      params.push(filters.from);
+    }
+
+    if (filters.to && /^\d{4}-\d{2}-\d{2}$/.test(filters.to)) {
+      where.push("DATE(r.created_at) <= ?");
+      params.push(filters.to);
+    }
+
+    const sortMap = {
+      newest: "r.created_at DESC, r.id DESC",
+      oldest: "r.created_at ASC, r.id ASC",
+      price_asc: "r.price ASC, r.id DESC",
+      price_desc: "r.price DESC, r.id DESC",
+    };
+
+    const orderBy = sortMap[filters.sort] || sortMap.newest;
+    const whereSql = where.join(" AND ");
+
     const rows = await query(
-      `SELECT r.*, u.full_name AS owner_name, u.phone AS owner_phone
+      `SELECT
+        r.*,
+        u.full_name AS owner_name,
+        u.phone AS owner_phone,
+        u.account_status AS owner_account_status
        FROM rooms r
        JOIN users u ON u.id = r.user_id
-       WHERE ${where}
-       ORDER BY r.created_at DESC
+       WHERE ${whereSql}
+       ORDER BY ${orderBy}
        LIMIT ? OFFSET ?`,
       [...params, limit, offset],
     );
 
     const [count] = await query(
-      `SELECT COUNT(*) AS total FROM rooms r WHERE ${where}`,
+      `SELECT COUNT(*) AS total
+       FROM rooms r
+       JOIN users u ON u.id = r.user_id
+       WHERE ${whereSql}`,
       params,
     );
 
