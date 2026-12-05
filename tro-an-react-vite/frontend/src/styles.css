@@ -131,7 +131,11 @@ main { flex: 1; }
 .room-card:hover .room-card-image img { transform: scale(1.035); }
 .image-fallback { display: grid; place-items: center; height: 100%; color: #aab7c3; font-size: 42px; }
 .image-count { position: absolute; left: 7px; bottom: 7px; padding: 4px 6px; border-radius: 3px; background: rgba(0,0,0,.55); color: #fff; font-size: 9px; }
-.room-status { position: absolute; top: 8px; left: 8px; padding: 4px 7px; border-radius: 2px; background: #198754; color: #fff; font-size: 8px; font-weight: 700; }
+.room-status { position: absolute; top: 8px; left: 8px; padding: 4px 7px; border-radius: 2px; color: #fff; font-size: 8px; font-weight: 700; }
+.room-status--available { background: #198754; }
+.room-status--reserved { background: #2563eb; }
+.room-status--deposited { background: #b45309; }
+.room-status--rented { background: #64748b; }
 .room-card-content { display: flex; min-width: 0; flex-direction: column; padding: 3px 8px 2px 15px; }
 .room-card-meta { display: flex; align-items: center; gap: 7px; color: #9aa3ad; font-size: 9px; }
 .room-type { color: var(--blue); font-size: 8px; font-weight: 800; letter-spacing: .4px; }

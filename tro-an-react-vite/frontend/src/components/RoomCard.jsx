@@ -1,13 +1,33 @@
 import { dateText, money } from '../utils/format.js'
 
+function getRoomStatus(room) {
+  if (room.booking_status === 'rented') {
+    return { label: 'Đã cho thuê', className: 'room-status--rented' }
+  }
+
+  if (room.booking_status === 'reserved') {
+    // Chỉ hiển thị "Đã đặt cọc" khi hóa đơn đang giữ phòng đã được IPN xác nhận paid.
+    if (room.reservation_payment_status === 'paid') {
+      return { label: 'Đã đặt cọc', className: 'room-status--deposited' }
+    }
+
+    // Hóa đơn pending vẫn đang giữ phòng nhưng chưa được VNPay xác nhận thanh toán.
+    return { label: 'Đang giữ chỗ', className: 'room-status--reserved' }
+  }
+
+  return { label: 'Đang cho thuê', className: 'room-status--available' }
+}
+
 export default function RoomCard({ room, onSelect, onFavorite, isFavorite = false }) {
   const image = room.cover_image || room.images?.[0]
+  const roomStatus = getRoomStatus(room)
+
   return (
     <article className="room-card">
       <button className="room-card-image" onClick={() => onSelect(room.id)} aria-label={`Xem ${room.title}`}>
         {image ? <img src={image} alt={room.title} loading="lazy" /> : <span className="image-fallback">⌂</span>}
         <span className="image-count">▧ {room.images?.length || 1} ảnh</span>
-        <span className="room-status">Đang cho thuê</span>
+        <span className={`room-status ${roomStatus.className}`}>{roomStatus.label}</span>
       </button>
       <div className="room-card-content">
         <div className="room-card-meta"><span className="room-type">PHÒNG TRỌ</span><span>•</span><span>{dateText(room.created_at)}</span></div>
